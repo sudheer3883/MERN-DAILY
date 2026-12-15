@@ -1,0 +1,59 @@
+name: MERN60 Daily Autonomous Coding
+
+on:
+  schedule:
+    # 09:00 AM IST (Asia/Kolkata = UTC+05:30) => 03:30 UTC daily
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      day_number:
+        description: 'Optional specific challenge day (1-60) for manual run or retry'
+        required: false
+        type: string
+      trigger_type:
+        description: 'Execution trigger type'
+        required: false
+        default: 'manual'
+        type: choice
+        options:
+          - manual
+          - retry
+          - scheduled
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mern60-daily-coding
+  cancel-in-progress: false
+
+jobs:
+  autonomous-daily-coding:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: .github/mern60-agent/package-lock.json
+
+      - name: Install agent dependencies
+        run: npm --prefix .github/mern60-agent install --omit=dev
+
+      - name: Run MERN60 Daily Coding Agent
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          AUTOMATION_API_URL: ${{ secrets.AUTOMATION_API_URL }}
+          AUTOMATION_WEBHOOK_SECRET: ${{ secrets.AUTOMATION_WEBHOOK_SECRET }}
+          DAY_NUMBER: ${{ github.event.inputs.day_number }}
+          TRIGGER_TYPE: ${{ github.event.inputs.trigger_type || (github.event_name == 'schedule' && 'scheduled' || 'manual') }}
+        run: node .github/mern60-agent/runDailyCoding.js
