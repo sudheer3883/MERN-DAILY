@@ -2,8 +2,10 @@ name: MERN60 Daily Autonomous Coding
 
 on:
   schedule:
-    # 09:00 AM IST (Asia/Kolkata = UTC+05:30) => 03:30 UTC daily
-    - cron: '30 3 * * *'
+    # Triggers every 30 minutes between 09:30 AM and 07:00 PM IST (04:00 - 13:30 UTC)
+    # timeGate.js picks a unique randomized IST slot each day + random minute jitter
+    # and MongoDB idempotency guarantees strictly one commit per day
+    - cron: '0,30 4-13 * * *'
   workflow_dispatch:
     inputs:
       day_number:
@@ -30,7 +32,7 @@ concurrency:
 jobs:
   autonomous-daily-coding:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -42,13 +44,19 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: .github/mern60-agent/package-lock.json
+
+      - name: Check randomized daily IST slot
+        id: gate
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: node .github/mern60-agent/timeGate.js
 
       - name: Install agent dependencies
+        if: steps.gate.outputs.run == 'true'
         run: npm --prefix .github/mern60-agent install --omit=dev
 
       - name: Run MERN60 Daily Coding Agent
+        if: steps.gate.outputs.run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
@@ -56,4 +64,5 @@ jobs:
           AUTOMATION_WEBHOOK_SECRET: ${{ secrets.AUTOMATION_WEBHOOK_SECRET }}
           DAY_NUMBER: ${{ github.event.inputs.day_number }}
           TRIGGER_TYPE: ${{ github.event.inputs.trigger_type || (github.event_name == 'schedule' && 'scheduled' || 'manual') }}
+          JITTER_SECONDS: ${{ steps.gate.outputs.jitter_seconds }}
         run: node .github/mern60-agent/runDailyCoding.js

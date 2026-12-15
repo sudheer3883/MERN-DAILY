@@ -1,4 +1,5 @@
 import path from 'path';
+import crypto from 'crypto';
 
 const FORBIDDEN_PATHS = [
   '.env',
@@ -117,3 +118,23 @@ export function validateDiffAndFiles(changedFiles, fileContentsByPath) {
 
   return { valid: true, codeFiles };
 }
+
+export function parseHHMMToMinutes(hhmm = '09:30') {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 30);
+}
+
+export function computeDailyTargetMinute({
+  dateKey,
+  seed = 'mern60',
+  windowStart = '09:30',
+  windowEnd = '18:15'
+}) {
+  const startMin = parseHHMMToMinutes(windowStart);
+  const endMin = Math.max(startMin + 15, parseHHMMToMinutes(windowEnd));
+  const span = endMin - startMin;
+  const hash = crypto.createHash('sha256').update(`${dateKey}:${seed}`).digest();
+  const num = hash.readUInt32BE(0);
+  return startMin + (num % span);
+}
+

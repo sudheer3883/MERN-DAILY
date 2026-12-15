@@ -98,6 +98,12 @@ export async function runDailyAutomation() {
       console.log(`[MERN60 Automation] Skipping execution: ${ctx.reason}`);
       return { skipped: true, reason: ctx.reason };
     }
+
+    const jitterSec = Number(process.env.JITTER_SECONDS || 0);
+    if (cli.triggerType === 'scheduled' && jitterSec > 0 && !cli.dryRun) {
+      console.log(`[MERN60 Automation] Applying natural ${jitterSec}s timing jitter before coding...`);
+      await new Promise((r) => setTimeout(r, jitterSec * 1000));
+    }
     steps[steps.length - 1].status = 'passed';
     steps[steps.length - 1].detail = `Day ${ctx.task.dayNumber}: ${ctx.task.topic}`;
 
