@@ -102,11 +102,12 @@ async function verifyGeneratedArtifacts({ repoRoot, touchedFiles, tools }) {
   const testCmd = `node --test ${testFiles.map((f) => `"${f}"`).join(' ')}`;
   const testRun = await tools.run_command({ command: testCmd });
   if (testRun.exitCode !== 0) {
+    const details = [testRun.stdout, testRun.stderr].filter(Boolean).join('\n').slice(0, 4000);
     return {
       testPassed: false,
       lintPassed: true,
       buildPassed: false,
-      error: `Unit tests failed:\n${testRun.stderr || testRun.stdout}`,
+      error: `Unit tests failed:\n${details}`,
       fileContentsByPath
     };
   }
@@ -208,52 +209,79 @@ First inspect the repository if helpful using list_repo_files, then implement th
   const contents = [{ role: 'user', parts: [{ text: userPrompt }] }];
   let finalModelText = '';
 
-  for (let turn = 0; turn < maxTurns; turn++) {
-    const response = await generateWithRetryAndFallback(ai, model, {
-      contents,
-      config: {
-        systemInstruction,
-        temperature: 0.25,
-        tools: [{ functionDeclarations: TOOL_DECLARATIONS }]
-      }
-    });
-
-    const candidate = response.candidates?.[0];
-    const parts = candidate?.content?.parts || [];
-    contents.push({ role: 'model', parts });
-
-    const functionCalls = parts.filter((p) => p.functionCall).map((p) => p.functionCall);
-    if (functionCalls.length === 0) {
-      finalModelText = response.text || '';
-      break;
-    }
-
-    const responseParts = [];
-    for (const call of functionCalls) {
-      const fn = tools[call.name];
-      let result;
-      if (!fn) {
-        result = { error: `Unknown tool: ${call.name}` };
-      } else {
-        result = await fn(call.args || {});
-      }
-      responseParts.push({
-        functionResponse: {
-          name: call.name,
-          response: result
+  async function runToolLoop(turnsBudget) {
+    for (let turn = 0; turn < turnsBudget; turn++) {
+      const response = await generateWithRetryAndFallback(ai, model, {
+        contents,
+        config: {
+          systemInstruction,
+          temperature: 0.25,
+          tools: [{ functionDeclarations: TOOL_DECLARATIONS }]
         }
       });
-    }
 
-    contents.push({ role: 'user', parts: responseParts });
+      const candidate = response.candidates?.[0];
+      const parts = candidate?.content?.parts || [];
+      contents.push({ role: 'model', parts });
+
+      const functionCalls = parts.filter((p) => p.functionCall).map((p) => p.functionCall);
+      if (functionCalls.length === 0) {
+        finalModelText = response.text || '';
+        break;
+      }
+
+      const responseParts = [];
+      for (const call of functionCalls) {
+        const fn = tools[call.name];
+        let result;
+        if (!fn) {
+          result = { error: `Unknown tool: ${call.name}` };
+        } else {
+          result = await fn(call.args || {});
+        }
+        responseParts.push({
+          functionResponse: {
+            name: call.name,
+            response: result
+          }
+        });
+      }
+
+      contents.push({ role: 'user', parts: responseParts });
+    }
   }
 
-  const touchedFiles = tools.getTouchedFiles();
-  const verification = await verifyGeneratedArtifacts({
+  await runToolLoop(maxTurns);
+
+  let touchedFiles = tools.getTouchedFiles();
+  let verification = await verifyGeneratedArtifacts({
     repoRoot,
     touchedFiles,
     tools
   });
+
+  // Self-repair up to 2 times if syntax/tests/artifacts failed
+  for (let repairAttempt = 1; repairAttempt <= 2; repairAttempt++) {
+    if (verification.testPassed && verification.buildPassed) break;
+    console.warn(
+      `[MERN60 Agent] Verification failed on attempt ${repairAttempt}, requesting self-repair: ${verification.error?.slice(0, 200)}`
+    );
+    contents.push({
+      role: 'user',
+      parts: [
+        {
+          text: `Your generated files failed verification with this exact error:\n${verification.error}\n\nInspect/fix the files inside "${task.targetFolder}/" using write_file, verify with run_command (\`node --test\`), and return the final JSON summary.`
+        }
+      ]
+    });
+    await runToolLoop(6);
+    touchedFiles = tools.getTouchedFiles();
+    verification = await verifyGeneratedArtifacts({
+      repoRoot,
+      touchedFiles,
+      tools
+    });
+  }
 
   let parsedSummary = {};
   try {
