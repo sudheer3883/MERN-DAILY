@@ -41,8 +41,8 @@ const { dateKey, nowMinutes, clock } = getISTClock();
 const targetMinutes = computeDailyTargetMinute({
   dateKey,
   seed,
-  windowStart: '09:30',
-  windowEnd: '18:15'
+  windowStart: '09:40',
+  windowEnd: '16:45'
 });
 
 const targetHH = String(Math.floor(targetMinutes / 60)).padStart(2, '0');
@@ -55,7 +55,7 @@ if (nowMinutes < targetMinutes) {
   setOutput('run', 'false');
   setOutput('jitter_seconds', '0');
 } else {
-  const jitterSeconds = 60 + Math.floor(Math.random() * 720); // 1–13 min natural jitter
+  const jitterSeconds = 60 + Math.floor(Math.random() * 1020); // 1–18 min natural jitter
   console.log(
     `[MERN60 TimeGate] Current IST ${clock} >= slot ${targetHH}:${targetMM}. Proceeding with ${jitterSeconds}s natural jitter.`
   );

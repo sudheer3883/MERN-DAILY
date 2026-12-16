@@ -121,6 +121,45 @@ async function verifyGeneratedArtifacts({ repoRoot, touchedFiles, tools }) {
   };
 }
 
+const FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-3.1-pro-preview'
+];
+
+function isRetryableModelError(err) {
+  const msg = String(err?.message || err || '');
+  return /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|NOT_FOUND/i.test(msg);
+}
+
+async function generateWithRetryAndFallback(ai, primaryModel, params) {
+  const candidates = [primaryModel, ...FALLBACK_MODELS.filter((m) => m !== primaryModel)];
+  let lastErr;
+
+  for (const modelName of candidates) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          ...params,
+          model: modelName
+        });
+      } catch (err) {
+        lastErr = err;
+        if (!isRetryableModelError(err)) throw err;
+        const waitMs = attempt * 2500;
+        console.warn(
+          `[MERN60 Agent] Model ${modelName} attempt ${attempt} failed (${err.message?.slice(0, 120)}). Retrying...`
+        );
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
+    }
+  }
+
+  throw lastErr;
+}
+
 export async function executeCodingAgent({
   repoRoot,
   task,
@@ -170,8 +209,7 @@ First inspect the repository if helpful using list_repo_files, then implement th
   let finalModelText = '';
 
   for (let turn = 0; turn < maxTurns; turn++) {
-    const response = await ai.models.generateContent({
-      model,
+    const response = await generateWithRetryAndFallback(ai, model, {
       contents,
       config: {
         systemInstruction,

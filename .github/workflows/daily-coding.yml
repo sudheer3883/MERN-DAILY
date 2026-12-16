@@ -2,10 +2,13 @@ name: MERN60 Daily Autonomous Coding
 
 on:
   schedule:
-    # Triggers every 30 minutes between 09:30 AM and 07:00 PM IST (04:00 - 13:30 UTC)
-    # timeGate.js picks a unique randomized IST slot each day + random minute jitter
-    # and MongoDB idempotency guarantees strictly one commit per day
-    - cron: '0,30 4-13 * * *'
+    # Off-peak IST schedule slots: 09:47 AM, 01:13 PM, 04:49 PM, and 07:59 PM (safety catch-up)
+    # Odd minutes avoid GitHub's :00/:30 queue throttling; timeGate + jitter vary commit time daily
+    # and MongoDB idempotency strictly guarantees 1 commit per day.
+    - cron: '17 4 * * *'
+    - cron: '43 7 * * *'
+    - cron: '19 11 * * *'
+    - cron: '29 14 * * *'
   workflow_dispatch:
     inputs:
       day_number:
@@ -32,7 +35,7 @@ concurrency:
 jobs:
   autonomous-daily-coding:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
