@@ -2,12 +2,16 @@ name: MERN60 Daily Autonomous Coding
 
 on:
   schedule:
-    # Off-peak IST schedule slots: 09:47 AM, 01:13 PM, 04:49 PM, and 07:59 PM (safety catch-up)
+    # Morning IST slots (07:35, 08:21, 08:59, 09:41, 10:17 AM) + catch-up slots (11:49 AM, 01:13 PM, 07:59 PM IST)
     # Odd minutes avoid GitHub's :00/:30 queue throttling; timeGate + jitter vary commit time daily
     # and MongoDB idempotency strictly guarantees 1 commit per day.
-    - cron: '17 4 * * *'
+    - cron: '5 2 * * *'
+    - cron: '51 2 * * *'
+    - cron: '29 3 * * *'
+    - cron: '11 4 * * *'
+    - cron: '47 4 * * *'
+    - cron: '19 6 * * *'
     - cron: '43 7 * * *'
-    - cron: '19 11 * * *'
     - cron: '29 14 * * *'
   workflow_dispatch:
     inputs:
