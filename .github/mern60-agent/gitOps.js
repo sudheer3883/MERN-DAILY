@@ -29,7 +29,11 @@ export async function getGitDiffSummary(cwd) {
   return stdout;
 }
 
-export async function configureGitAuthor(cwd, name = 'MERN60 Coding Agent', email = 'mern60-bot@users.noreply.github.com') {
+export async function configureGitAuthor(
+  cwd,
+  name = process.env.GIT_AUTHOR_NAME || 'Sudheer Kumar',
+  email = process.env.GIT_AUTHOR_EMAIL || 'rsk205096@gmail.com'
+) {
   await runGit(['config', 'user.name', name], cwd);
   await runGit(['config', 'user.email', email], cwd);
 }

@@ -146,7 +146,7 @@ export async function runDailyAutomation() {
 
       if (!cli.dryRun) {
         steps.push({ name: 'Commit & push meaningful changes', status: 'running' });
-        await configureGitAuthor(REPO_ROOT);
+        await configureGitAuthor(REPO_ROOT, ctx.authorName, ctx.authorEmail);
         commitResult = await commitAndPush({
           cwd: REPO_ROOT,
           filesToStage: touchedFiles,

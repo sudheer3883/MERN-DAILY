@@ -1,5 +1,18 @@
 import mongoose from 'mongoose';
 
+const User =
+  mongoose.models.User ||
+  mongoose.model(
+    'User',
+    new mongoose.Schema(
+      {
+        name: String,
+        email: String
+      },
+      { timestamps: true }
+    )
+  );
+
 const Challenge =
   mongoose.models.Challenge ||
   mongoose.model(
@@ -266,9 +279,13 @@ export async function fetchContextDirectMongo({ mongoUri, repoSlug, dayNumber, t
     return { active: false, reason: 'day_already_completed', dayNumber: nextTask.dayNumber };
   }
 
+  const ownerUser = await User.findById(settings.userId).select('name email').lean();
+
   return {
     active: true,
     userId: String(settings.userId),
+    authorName: ownerUser?.name || 'Sudheer Kumar',
+    authorEmail: ownerUser?.email || 'rsk205096@gmail.com',
     challengeId: String(challenge._id),
     runDateKey,
     settings: {
